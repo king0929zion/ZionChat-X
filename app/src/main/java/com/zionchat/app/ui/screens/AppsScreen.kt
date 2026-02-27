@@ -116,7 +116,6 @@ import com.zionchat.app.LocalAppRepository
 import com.zionchat.app.LocalChatApiClient
 import com.zionchat.app.LocalProviderAuthManager
 import com.zionchat.app.LocalRuntimePackagingService
-import com.zionchat.app.LocalWebHostingService
 import com.zionchat.app.R
 import com.zionchat.app.data.AppAutomationTask
 import com.zionchat.app.data.ChatApiClient
@@ -125,7 +124,6 @@ import com.zionchat.app.data.ProviderAuthManager
 import com.zionchat.app.data.ProviderConfig
 import com.zionchat.app.data.RuntimeShellPlugin
 import com.zionchat.app.data.SavedApp
-import com.zionchat.app.data.WebHostingConfig
 import com.zionchat.app.data.extractRemoteModelId
 import com.zionchat.app.ui.components.AppHtmlWebView
 import com.zionchat.app.ui.components.rememberAppHtmlWebViewState
@@ -167,12 +165,9 @@ fun AppsScreen(navController: NavController) {
     val chatApiClient = LocalChatApiClient.current
     val providerAuthManager = LocalProviderAuthManager.current
     val runtimePackagingService = LocalRuntimePackagingService.current
-    val webHostingService = LocalWebHostingService.current
     val scope = rememberCoroutineScope()
     val savedApps by repository.savedAppsFlow.collectAsState(initial = emptyList())
     val savedAppVersions by repository.savedAppVersionsFlow.collectAsState(initial = emptyList())
-    val webHostingConfig by repository.webHostingConfigFlow.collectAsState(initial = WebHostingConfig())
-    val appVersionModel by repository.appModuleVersionModelFlow.collectAsState(initial = 1)
     var runtimeShellInstalled by remember { mutableStateOf(RuntimeShellPlugin.isInstalled(context)) }
     var selectedSavedApp by remember { mutableStateOf<SavedApp?>(null) }
     var pendingDeleteApp by remember { mutableStateOf<SavedApp?>(null) }
@@ -262,7 +257,7 @@ fun AppsScreen(navController: NavController) {
         val autoFixState = autoFixStateByAppId[activePreviewApp.id]
         SavedAppPreviewPage(
             app = activePreviewApp,
-            canRedeploy = runtimeShellInstalled && webHostingConfig.autoDeploy && webHostingConfig.token.isNotBlank(),
+            canRedeploy = false,
             autoFixState = autoFixState,
             onDismiss = { selectedSavedApp = null },
             onRequestEdit = { request ->
@@ -340,57 +335,12 @@ fun AppsScreen(navController: NavController) {
                     }
                 }
             },
-            onRedeploy = { targetApp ->
-                if (!runtimeShellInstalled) {
-                    notifyRuntimeShellRequired()
-                    openRuntimeShellDownload()
-                    return@SavedAppPreviewPage
-                }
-                if (!webHostingConfig.autoDeploy || webHostingConfig.token.isBlank()) {
-                    Toast.makeText(context, "Please configure web hosting first.", Toast.LENGTH_SHORT).show()
-                    return@SavedAppPreviewPage
-                }
-                scope.launch {
-                    webHostingService.deployApp(
-                        appId = targetApp.id,
-                        html = targetApp.html,
-                        config = webHostingConfig
-                    ).onSuccess { url ->
-                        val updated =
-                            targetApp.copy(
-                                deployUrl = url.trim(),
-                                runtimeBuildStatus = "",
-                                runtimeBuildRequestId = null,
-                                runtimeBuildRunId = null,
-                                runtimeBuildRunUrl = null,
-                                runtimeBuildArtifactName = null,
-                                runtimeBuildArtifactUrl = null,
-                                runtimeBuildError = null,
-                                runtimeBuildUpdatedAt = System.currentTimeMillis(),
-                                updatedAt = System.currentTimeMillis()
-                            )
-                        val persisted = repository.upsertSavedApp(updated, note = "Manual redeploy") ?: updated
-                        val packaged =
-                            runtimePackagingService
-                                .triggerRuntimePackaging(
-                                    app = persisted,
-                                    deployUrl = url.trim(),
-                                    versionModel = appVersionModel
-                                )
-                                .getOrElse { throwable ->
-                                    persisted.copy(
-                                        runtimeBuildStatus = "failed",
-                                        runtimeBuildError =
-                                            throwable.message?.trim()?.takeIf { it.isNotBlank() }
-                                                ?: "Runtime packaging failed",
-                                        runtimeBuildVersionModel = appVersionModel.coerceAtLeast(1),
-                                        runtimeBuildUpdatedAt = System.currentTimeMillis()
-                                    )
-                                }
-                        val finalApp = repository.upsertSavedApp(packaged) ?: packaged
-                        selectedSavedApp = finalApp
-                    }
-                }
+            onRedeploy = {
+                Toast.makeText(
+                    context,
+                    "Web hosting and runtime packaging modules have been removed.",
+                    Toast.LENGTH_SHORT
+                ).show()
             },
             versionCount = savedAppVersions.count { version -> version.appId == activePreviewApp.id },
             onRestorePreviousVersion = { targetApp ->

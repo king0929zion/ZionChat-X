@@ -82,7 +82,6 @@ import com.zionchat.app.LocalAppRepository
 import com.zionchat.app.LocalChatApiClient
 import com.zionchat.app.LocalProviderAuthManager
 import com.zionchat.app.LocalRuntimePackagingService
-import com.zionchat.app.LocalWebHostingService
 import com.zionchat.app.autosoul.runtime.AutoSoulAutomationManager
 import com.zionchat.app.autosoul.runtime.AutoSoulScriptParser
 import com.zionchat.app.data.AppRepository
@@ -191,7 +190,6 @@ internal fun ChatScreenContent(
     val chatApiClient = LocalChatApiClient.current
     val providerAuthManager = LocalProviderAuthManager.current
     val runtimePackagingService = LocalRuntimePackagingService.current
-    val webHostingService = LocalWebHostingService.current
     val mcpClient = remember { McpClient() }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -1041,50 +1039,10 @@ internal fun ChatScreenContent(
     )
 
     suspend fun deploySavedAppIfEnabled(app: SavedApp): DeployOutcome {
-        val hostingConfig = repository.getWebHostingConfig()
-        if (!hostingConfig.autoDeploy) {
-            return DeployOutcome(
-                app = app,
-                errorText = "Auto deploy is off. Enable it in Web hosting.",
-                deployedNow = false
-            )
-        }
-        if (hostingConfig.token.isBlank()) {
-            return DeployOutcome(
-                app = app,
-                errorText = "Missing Vercel token in Web hosting settings.",
-                deployedNow = false
-            )
-        }
-        return webHostingService.deployApp(
-            appId = app.id,
-            html = app.html,
-            config = hostingConfig
-        ).fold(
-            onSuccess = { deployUrl ->
-                DeployOutcome(
-                    app =
-                        app.copy(
-                            deployUrl = deployUrl.trim(),
-                            runtimeBuildStatus = "",
-                            runtimeBuildRequestId = null,
-                            runtimeBuildRunId = null,
-                            runtimeBuildRunUrl = null,
-                            runtimeBuildArtifactName = null,
-                            runtimeBuildArtifactUrl = null,
-                            runtimeBuildError = null,
-                            runtimeBuildUpdatedAt = System.currentTimeMillis()
-                        ),
-                    errorText = null,
-                    deployedNow = true
-                )
-            },
-            onFailure = { throwable ->
-                val errorText =
-                    throwable.message?.trim()?.takeIf { it.isNotBlank() }
-                        ?: "Deploy failed"
-                DeployOutcome(app = app, errorText = errorText, deployedNow = false)
-            }
+        return DeployOutcome(
+            app = app,
+            errorText = "Web hosting module has been removed.",
+            deployedNow = false
         )
     }
 
